@@ -1,0 +1,73 @@
+{
+  "summary": "OFFLINE ONLY: 1106/1107 Python/pure-pricing/static checks and 3578/3578 JavaScript parity/ReactDOMServer/JSX checks passed. Independently verified both complete price schedules across 504 combinations, exact/fractional boundaries, current 6+/Grade1/£2M+ quotations, legacy 6+ and £2M bands, +£200 fixed-price supplements, canonical validation and all five branded calculator/table outputs. No application requests, browser, MongoDB, environment files, route imports, existing suites, sends or product-file modifications.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "Acceptance persistence wiring, STATIC ONLY: backend/routes/agreements.py:882-952",
+        "issue": "Pre-existing concurrency risk: accepted guard is read-before-write, while update_one filters only token. Concurrent requests reading pending can overwrite an accepted snapshot and both proceed to notifications. Sequential already-accepted requests do return early. Concurrency was NOT exercised.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "Pure validate_pricing_snapshot / price_for; backend/pricing.py:37",
+        "issue": "Reproduced OFFLINE: property_value=10**400 raises OverflowError from math.isfinite before range validation. Expected ValueError. Static accept code catches only ValueError, implying potential 500 rather than 422; no API response was tested."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "All five pricing calculators, onTextChange",
+        "issue": "STATIC finding, pre-existing: touching blank/non-numeric input marks touched=true without invalidating retained numeric value. An initially unset calculator can emit its default £600,000 property's £795 fee; clearing an existing entry retains its prior fee. Browser events/effects NOT exercised.",
+        "selector": "[data-testid$='-value-input']",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "All five calculator slider tick labels, STATIC ONLY",
+        "issues": ["LOW: equally distributed £100k/£1M/£1.5M/maximum labels do not match proportional values on the linear slider. Browser appearance was NOT tested."]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/offline_checks/pricing/check_pricing.py",
+    "/app/offline_checks/pricing/check_frontend.cjs",
+    "/app/offline_checks/pricing/python_results.json",
+    "/app/offline_checks/pricing/frontend_results.json",
+    "/app/offline_checks/pricing/README.md"
+  ],
+  "action_items": [
+    "Reject oversized integers with ValueError before math.isfinite conversion; rerun isolated script only.",
+    "Invalidate calculator snapshot on blank/non-numeric property entry instead of emitting a retained/default fee.",
+    "Review atomic conditional acceptance persistence to prevent concurrent accepted-snapshot overwrite and duplicate sends. Do NOT test against live services.",
+    "Low priority: align slider tick labels to numeric positions.",
+    "Keep end-to-end, persistence and delivery verification owner-controlled; these were NOT tested."
+  ],
+  "critical_code_review_comments": [
+    "Static safeguards confirmed: server stamps current version after model_dump and on both new documents; absent versions fall back to legacy; server order version overrides client snapshot version; acceptance validation precedes acceptance writes/sends; sequential accepted documents return early; accepted calculators receive readOnly and lockedSnapshot; public context exposes pricing_version.",
+    "Static accounting/PDF/package review confirmed stored canonical snapshot is the fee source. HH hideFee remains wired and its pricing route redirects; its updated table remains unmounted. Actual PDF/email functions and integrations were NOT invoked.",
+    "No stale legacy survey fee constants found in active frontend/backend source outside intentional legacy schedules. Historical previews/docs/tests were not rewritten.",
+    "Controlled rendering uses MOCKED inert Link/SurveyGuide harness placeholders only. Actual helper/calculators/tables and ReactDOMServer execute offline; no product API is mocked. SSR does not execute onChange effects or browser handlers."
+  ],
+  "updated_files": [
+    "/app/offline_checks/pricing/check_pricing.py",
+    "/app/offline_checks/pricing/check_frontend.cjs",
+    "/app/offline_checks/pricing/parity_cases.json",
+    "/app/offline_checks/pricing/python_results.json",
+    "/app/offline_checks/pricing/frontend_results.json",
+    "/app/offline_checks/pricing/README.md",
+    "/app/test_reports/iteration_15.json"
+  ],
+  "success_rate": {
+    "backend": "99.91% (1106/1107 isolated pure-Python/static checks; NO API tests)",
+    "frontend": "100% (3578/3578 isolated parity/render/parser checks; NOT browser or end-to-end coverage)"
+  },
+  "seed_data_creation": "None; database never accessed. Only synthetic in-memory/local JSON pricing fixtures created.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "ABSOLUTE OFFLINE restriction. Read memory/TESTING_RULES.md. Only owner-authorised isolated pricing helper/static/controlled SSR checks allowed. Never use app URLs/browser/MongoDB/.env/credentials/server or route imports/existing pytest/yarn test. Run only the two foreground offline_checks/pricing scripts. End-to-end, actual API statuses, DB persistence, authentication, email/PDF generation/delivery, Slack/RPSA/ProcessMaker and visual/client-side event flows were NOT tested. No product files changed. All standard matrix/version/locked-fee rendering checks pass; oversized integer validation fails; other findings are explicitly static/pre-existing.",
+  "rca_of_the_issue": "Numeric overflow: Python math.isfinite converts the arbitrary-precision integer before the upper-bound comparison; reordering checks prevents conversion overflow. Blank-input state: touched is set before numeric parsing and early return preserves prior/default value. Acceptance race: non-atomic accepted-status read followed by token-only write. Slider labels: evenly spaced layout used for uneven numeric intervals. See offline README for source locations and verification limits."
+}

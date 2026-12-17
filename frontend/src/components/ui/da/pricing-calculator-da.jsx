@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { BED_OPTS, LISTED_OPTS, CURRENT_PRICING_VERSION, priceFor, quoteThreshold, parsePropertyInput } from "@/lib/survey-pricing";
 
 /*
  * Reusable pricing calculator — used on /pricing and on the seller
@@ -13,33 +14,7 @@ import React, { useEffect, useMemo, useState } from "react";
  *   - showBandChip?: boolean — show the "£1M – £2M" hint above the input
  */
 
-const PRICE_MATRIX = [
-  [776, 1006, 1374],
-  [1006, 1235, 1604],
-  [1235, 1466, 1834],
-  [1718, 2063, 2408],
-];
-
-const PROP_BANDS = [
-  { label: "Up to £999,999", min: 0, max: 999_999, tier: 0 },
-  { label: "£1,000,000 – £1,499,999", min: 1_000_000, max: 1_499_999, tier: 1 },
-  { label: "£1,500,000 – £1,999,999", min: 1_500_000, max: 1_999_999, tier: 2 },
-  { label: "£2,000,000 – £2,499,999", min: 2_000_000, max: 2_499_999, tier: 3 },
-  { label: "Above £2,500,000", min: 2_500_000, max: Infinity, tier: null },
-];
-const BED_OPTS = [
-  { label: "1 to 3", tier: 0 },
-  { label: "4 to 5", tier: 1 },
-  { label: "6+", tier: 2 },
-];
-const LISTED_OPTS = [
-  { label: "N/A", add: 0 },
-  { label: "Grade 2 or 2*", add: 200 },
-  { label: "Grade 1", add: null },
-];
-
 const SLIDER_MIN = 100_000;
-const SLIDER_MAX = 2_500_000;
 const SLIDER_STEP = 1_000;
 const VALUE_HARD_MAX = 100_000_000;
 
@@ -47,18 +22,6 @@ const formatMoney = (n) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(n);
 const formatFee = (n) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(n));
-
-function priceFor({ value, beds, listed }) {
-  const propBand = PROP_BANDS.find((b) => value >= b.min && value <= b.max);
-  const bedOpt = BED_OPTS.find((b) => b.label === beds);
-  const listedOpt = LISTED_OPTS.find((l) => l.label === listed);
-  if (!propBand || !bedOpt || !listedOpt) return { quote: true };
-  if (propBand.tier == null || listedOpt.add == null) {
-    return { quote: true, band: propBand.label };
-  }
-  const total = PRICE_MATRIX[propBand.tier][bedOpt.tier] + listedOpt.add;
-  return { quote: false, price: total, band: propBand.label };
-}
 
 const Segmented = ({ options, value, onChange, testid }) => (
   <div className="grid grid-cols-3 gap-2 sm:gap-3" data-testid={testid}>
@@ -106,13 +69,19 @@ const PricingCalculator = ({
   variant = "default",
   testidPrefix = "pricing",
   requireTouch = false,
+  pricingVersion = CURRENT_PRICING_VERSION,
+  readOnly = false,
+  lockedSnapshot = null,
   onChange,
 }) => {
-  const [value, setValue] = useState(initialValue ?? 600_000);
+  // Invalid historical prefills stay unset rather than producing NaN controls.
+  initialValue = Number.isFinite(initialValue) && initialValue > 0 && initialValue <= VALUE_HARD_MAX ? initialValue : null;
+  const [value, setValue] = useState(initialValue);
   const [beds, setBeds] = useState(initialBeds);
   const [listed, setListed] = useState(initialListed);
   const [inputText, setInputText] = useState(initialValue != null ? formatMoney(initialValue) : "");
   const [touched, setTouched] = useState(initialValue != null && !requireTouch);
+  const hasValue = touched && Number.isFinite(value) && value > 0;
 
   const setValueFromNumber = (n) => {
     const clamped = Math.max(0, Math.min(VALUE_HARD_MAX, Math.round(n || 0)));
@@ -123,21 +92,19 @@ const PricingCalculator = ({
     setTouched(true);
     const raw = e.target.value;
     setInputText(raw);
-    const digits = raw.replace(/[^0-9]/g, "");
-    if (digits.length === 0) return;
-    const n = parseInt(digits, 10);
-    if (Number.isFinite(n)) setValue(Math.min(VALUE_HARD_MAX, n));
+    setValue(parsePropertyInput(raw));
   };
-  const onTextBlur = () => { if (touched) setInputText(formatMoney(value)); };
+  const onTextBlur = () => { if (hasValue) setInputText(formatMoney(value)); };
   const onSliderChange = (e) => { setTouched(true); setValueFromNumber(Number(e.target.value)); };
 
-  const result = useMemo(() => priceFor({ value, beds, listed }), [value, beds, listed]);
+  const SLIDER_MAX = quoteThreshold(pricingVersion) || 2_000_000;
+  const result = useMemo(() => lockedSnapshot || priceFor({ value, beds, listed }, pricingVersion), [value, beds, listed, pricingVersion, lockedSnapshot]);
   const sliderPct = Math.max(0, Math.min(100, ((Math.min(value, SLIDER_MAX) - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100));
 
   useEffect(() => {
-    if (typeof onChange === "function") {
+    if (!readOnly && typeof onChange === "function") {
       onChange(
-        touched
+        hasValue
           ? {
               property_value: value,
               bedrooms: beds,
@@ -145,19 +112,20 @@ const PricingCalculator = ({
               band: result.band || null,
               price: result.quote ? null : result.price,
               quote: !!result.quote,
+              pricing_version: pricingVersion,
             }
           : null
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, beds, listed, touched]);
+  }, [value, beds, listed, hasValue, pricingVersion, readOnly, result]);
 
   const controlsCard = (
     <div
       className={`rounded-3xl border border-[#2B1B20]/10 bg-[#ccbfb9]/35 backdrop-blur-sm p-6 sm:p-8 ${variant === "embedded" ? "" : ""}`}
       data-testid={`${testidPrefix}-controls`}
     >
-      <div className="space-y-8">
+      <fieldset disabled={readOnly} className="space-y-8 min-w-0">
         <Field label="Property value" hint={result.band || "\u00A0"}>
           <div className="flex items-center gap-3 mb-4">
             <span className="font-archivo font-bold text-[#2B1B20] text-3xl sm:text-4xl tracking-[-0.02em] shrink-0">£</span>
@@ -172,7 +140,6 @@ const PricingCalculator = ({
               aria-label="Property value in GBP"
               data-testid={`${testidPrefix}-value-input`}
             />
-            <span className="font-outfit text-[12px] text-[#2B1B20]/45 whitespace-nowrap">up to £2.5M+</span>
           </div>
           <div className="relative h-6">
             <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[#2B1B20]/15 pointer-events-none" />
@@ -188,7 +155,7 @@ const PricingCalculator = ({
               min={SLIDER_MIN}
               max={SLIDER_MAX}
               step={SLIDER_STEP}
-              value={Math.min(value, SLIDER_MAX)}
+              value={Math.max(SLIDER_MIN, Math.min(value ?? SLIDER_MIN, SLIDER_MAX))}
               onChange={onSliderChange}
               className="pricing-slider absolute inset-0 w-full h-full appearance-none bg-transparent cursor-pointer"
               data-testid={`${testidPrefix}-value-slider`}
@@ -196,9 +163,7 @@ const PricingCalculator = ({
           </div>
           <div className="mt-2 flex justify-between font-outfit text-[11px] text-[#2B1B20]/40">
             <span>{formatMoney(SLIDER_MIN)}</span>
-            <span>£1M</span>
-            <span>£1.5M</span>
-            <span>£2M+</span>
+            <span>{formatMoney(SLIDER_MAX)}+</span>
           </div>
         </Field>
 
@@ -209,7 +174,7 @@ const PricingCalculator = ({
         <Field label="Registered Listed Building">
           <Segmented options={LISTED_OPTS} value={listed} onChange={(v) => { setTouched(true); setListed(v); }} testid={`${testidPrefix}-listed`} />
         </Field>
-      </div>
+      </fieldset>
     </div>
   );
 
@@ -230,7 +195,7 @@ const PricingCalculator = ({
         </span>
       </div>
 
-      {!touched ? (
+      {!hasValue ? (
         <>
           <p className="relative mt-4 font-archivo font-bold text-white text-4xl sm:text-5xl leading-[1.05] tracking-[-0.025em]" data-testid={`${testidPrefix}-unset-label`}>
             Set your<br/>property value

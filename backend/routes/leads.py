@@ -28,6 +28,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from webhooks import fan_out
+from pricing import CURRENT_PRICING_VERSION
 
 _TITLES = {"mr", "mrs", "ms", "miss", "dr", "prof", "professor", "sir",
            "dame", "mx", "rev", "lady", "lord", "capt", "captain", "major"}
@@ -1571,6 +1572,7 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
             "created_at": datetime.now(timezone.utc).isoformat(),
             "reference_number": agreement_token,
             **lead.model_dump(),
+            "pricing_version": CURRENT_PRICING_VERSION,
         }
         for k in ("agent_name", "agency_name", "branch", "phone", "email"):
             doc[k] = doc.get(k) or ""
@@ -1606,6 +1608,7 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
                 "lead_id": doc["id"],
                 "status": "pending",
                 "created_at": doc["created_at"],
+                "pricing_version": doc["pricing_version"],
                 "brand": lead.brand,
                 "flow": lead.flow,
                 "agent_name": doc["agent_name"],

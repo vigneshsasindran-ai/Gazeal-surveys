@@ -1,0 +1,7 @@
+{
+  "total": 3805,
+  "passed": 3805,
+  "failures": [],
+  "render_observations": [],
+  "harness_stubs": "MOCKED inert Link/SurveyGuide only; real calculator/table/helper and ReactDOMServer. No product APIs mocked."
+}

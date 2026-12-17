@@ -4,6 +4,7 @@ import { Check, X, ChevronDown, ArrowUpRight, Mail, Printer } from "lucide-react
 import SurveysHeader from "@/components/ui/surveys-header";
 import ReservationExplainer from "@/components/ui/reservation-explainer";
 import PricingCalculator from "@/components/ui/pricing-calculator";
+import { LEGACY_PRICING_VERSION } from "@/lib/survey-pricing";
 import SellerAdvantage from "@/components/ui/seller-advantage";
 import AgreementTimeline from "@/components/ui/agreement-timeline";
 import { SurveyTimingCard, SurveyTimingAck } from "@/components/ui/survey-timing-notice";
@@ -169,7 +170,9 @@ const AgreementPage = () => {
         if (res.status === 409) {
           setActionErr("This agreement has already been recorded with a different decision.");
         } else {
-          throw new Error(await res.text());
+          const error = await res.json().catch(() => ({}));
+          setActionErr(typeof error.detail === "string" ? error.detail : "We couldn't record that. Please try again in a moment.");
+          return;
         }
       }
       const ctx = await fetch(
@@ -489,6 +492,9 @@ const AgreementPage = () => {
           </div>
           <PricingCalculator
             testidPrefix="agreement-pricing"
+            pricingVersion={data.pricing_version || LEGACY_PRICING_VERSION}
+            readOnly={data.status === "accepted"}
+            lockedSnapshot={data.status === "accepted" ? data.pricing_snapshot : null}
             initialValue={data.pricing_snapshot?.property_value || parseAskingPrice(data.property?.asking_price) || undefined}
             initialBeds={data.pricing_snapshot?.bedrooms || data.property?.bedrooms || undefined}
             initialListed={data.pricing_snapshot?.listed_status || data.property?.listed_status || undefined}

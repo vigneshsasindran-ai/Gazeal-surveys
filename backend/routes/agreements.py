@@ -26,6 +26,7 @@ from pydantic import BaseModel
 import pm_survey
 import terms as terms_mod
 from pdf_terms import build_agreement_pdf
+from pricing import pricing_version_for, validate_pricing_snapshot
 
 from webhooks import fan_out
 from slack_notify import notify_agreement_accepted, notify_reservation_interest
@@ -98,6 +99,7 @@ def public_context(agreement: dict, lead: dict | None = None) -> dict:
         "reservation_interest": bool(agreement.get("reservation_interest")),
         "reservation_interest_at": agreement.get("reservation_interest_at"),
         "pricing_snapshot": agreement.get("pricing_snapshot"),
+        "pricing_version": pricing_version_for(agreement, lead),
         "brand": agreement.get("brand") or "gazeal",
         "fee_due_at": agreement.get("fee_due_at"),
         "terms_version": agreement.get("terms_version"),
@@ -797,7 +799,7 @@ def build_agreements_router(db: AsyncIOMotorDatabase) -> APIRouter:
 
     @router.get("/{token}")
     async def get_agreement(token: str):
-        doc = await db.agreements.find_one({"token": token})
+        doc = await db.agreements.find_one({"token": token}, {"_id": 0})
         if not doc:
             raise HTTPException(404, "Agreement not found")
         lead = None
@@ -877,7 +879,7 @@ def build_agreements_router(db: AsyncIOMotorDatabase) -> APIRouter:
 
     @router.post("/{token}/accept")
     async def accept(token: str, request: Request):
-        doc = await db.agreements.find_one({"token": token})
+        doc = await db.agreements.find_one({"token": token}, {"_id": 0})
         if not doc:
             raise HTTPException(404, "Agreement not found")
         if doc.get("status") == "accepted":
@@ -885,28 +887,18 @@ def build_agreements_router(db: AsyncIOMotorDatabase) -> APIRouter:
         if doc.get("status") == "declined":
             raise HTTPException(409, "Agreement already declined")
 
-        # Optional pricing snapshot captured from the calculator on the page.
-        pricing_snapshot: Optional[dict] = None
+        # Check the order's own price list before ANY acceptance side effects.
         risk_ack = False
         payment_ack = False
+        body = {}
         try:
             body = await request.json()
-            if isinstance(body, dict):
-                risk_ack = bool(body.get("risk_ack"))
-                payment_ack = bool(body.get("payment_ack"))
-            snap = body.get("pricing_snapshot") if isinstance(body, dict) else None
-            if isinstance(snap, dict):
-                pricing_snapshot = {
-                    "property_value": snap.get("property_value"),
-                    "bedrooms": snap.get("bedrooms"),
-                    "listed_status": snap.get("listed_status"),
-                    "band": snap.get("band"),
-                    "price": snap.get("price"),
-                    "quote": bool(snap.get("quote")),
-                    "details_confirmed": bool(snap.get("details_confirmed")),
-                }
-        except Exception:
-            pricing_snapshot = None
+        except ValueError:
+            pass
+        if not isinstance(body, dict):
+            body = {}
+        risk_ack = bool(body.get("risk_ack"))
+        payment_ack = bool(body.get("payment_ack"))
 
         if not risk_ack:
             raise HTTPException(
@@ -922,6 +914,15 @@ def build_agreements_router(db: AsyncIOMotorDatabase) -> APIRouter:
                 "Please confirm you understand when the survey fee becomes payable "
                 "before agreeing to the terms.",
             )
+
+        lead_doc = None
+        if doc.get("lead_id"):
+            lead_doc = await db.leads.find_one({"id": doc["lead_id"]}, {"_id": 0})
+        pricing_version = pricing_version_for(doc, lead_doc)
+        try:
+            pricing_snapshot = validate_pricing_snapshot(body.get("pricing_snapshot"), pricing_version)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
         now = datetime.now(timezone.utc).isoformat()
         fee_due_at = "" if agency_paid else _plus_six_months(now)
@@ -944,14 +945,22 @@ def build_agreements_router(db: AsyncIOMotorDatabase) -> APIRouter:
             "payment_acknowledged": payment_ack,
             "fee_due_at": fee_due_at,
             "fee_paid_by_agency": agency_paid,
+            "pricing_version": pricing_version,
         }
         if pricing_snapshot is not None:
             update_set["pricing_snapshot"] = pricing_snapshot
-        await db.agreements.update_one({"token": token}, {"$set": update_set})
+        # Only the request that changes pending -> accepted may store a fee
+        # and notify anyone. A concurrent repeat must not overwrite that fee.
+        accepted = await db.agreements.update_one(
+            {"token": token, "status": "pending"}, {"$set": update_set}
+        )
+        if not accepted.modified_count:
+            latest = await db.agreements.find_one({"token": token}, {"_id": 0, "status": 1})
+            if latest and latest.get("status") == "accepted":
+                return {"status": "already_accepted"}
+            raise HTTPException(409, "Agreement is no longer pending")
 
-        lead_doc = None
-        if doc.get("lead_id"):
-            lead_doc = await db.leads.find_one({"id": doc["lead_id"]}, {"_id": 0})
+        doc.update(update_set)
         ctx = _build_accept_ctx(doc, lead_doc, token, now, ip, ua)
 
         # Seal the terms into a PDF so the seller and the file both keep an

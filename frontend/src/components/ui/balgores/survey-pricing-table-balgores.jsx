@@ -1,4 +1,5 @@
 import React from "react";
+import { PRICING_ROWS as ROWS, QUOTATION_NOTES } from "@/lib/survey-pricing";
 import { Link } from "react-router-dom";
 import SurveyGuide from "@/components/ui/balgores/survey-guide-balgores";
 
@@ -7,14 +8,8 @@ import SurveyGuide from "@/components/ui/balgores/survey-guide-balgores";
  * Flat palette only: #B8AB84 gold accents, no gradients.
  */
 
-const ROWS = [
-  { band: "Up to £999,999", beds13: "£776", beds45: "£1,006", beds6: "£1,374" },
-  { band: "£1,000,000 to £1,499,999", beds13: "£1,006", beds45: "£1,235", beds6: "£1,604" },
-  { band: "£1,500,000 to £1,999,999", beds13: "£1,235", beds45: "£1,466", beds6: "£1,834" },
-  { band: "£2,000,000 to £2,499,999", beds13: "£1,718", beds45: "£2,063", beds6: "£2,408" },
-];
-
 const NOTES = [
+  ...QUOTATION_NOTES,
   {
     title: "Listed buildings, Grade 2 or 2*",
     body: (
@@ -67,23 +62,21 @@ const SurveyPricingTable = () => (
         </p>
         {/* Desktop / tablet table */}
         <div className="hidden md:block">
-          <div className="grid grid-cols-[1.5fr_1fr_1fr_1fr] gap-x-6 pb-4">
+          <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-x-6 pb-4">
             <span className="font-archivo font-bold text-white text-[17px]">Property value</span>
             <span className="font-archivo font-bold text-white text-[17px] text-right">1 to 3 beds</span>
             <span className="font-archivo font-bold text-white text-[17px] text-right">4 to 5 beds</span>
-            <span className="font-archivo font-bold text-white text-[17px] text-right">6+ beds</span>
           </div>
           <GoldRule />
           {ROWS.map((r) => (
             <React.Fragment key={r.band}>
               <div
-                className="grid grid-cols-[1.5fr_1fr_1fr_1fr] gap-x-6 items-center py-5"
+                className="grid grid-cols-[1.5fr_1fr_1fr] gap-x-6 items-center py-5"
                 data-testid={`pricing-row-${r.band.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}
               >
                 <span className="font-outfit text-white/85 text-[15px]">{r.band}</span>
-                <span className="font-archivo font-bold text-white text-[19px] text-right">{r.beds13}</span>
-                <span className="font-archivo font-bold text-white text-[19px] text-right">{r.beds45}</span>
-                <span className="font-archivo font-bold text-white text-[19px] text-right">{r.beds6}</span>
+                <span data-testid={`pricing-desktop-fee-${r.id}-beds13`} className="font-archivo font-bold text-white text-[19px] text-right">{r.beds13}</span>
+                <span data-testid={`pricing-desktop-fee-${r.id}-beds45`} className="font-archivo font-bold text-white text-[19px] text-right">{r.beds45}</span>
               </div>
               <GoldRule />
             </React.Fragment>
@@ -101,15 +94,11 @@ const SurveyPricingTable = () => (
               <div className="space-y-3 font-outfit text-[14px]">
                 <div className="flex justify-between">
                   <span className="text-white/60">1 to 3 beds</span>
-                  <span className="font-archivo font-bold text-white text-[16px]">{r.beds13}</span>
+                  <span data-testid={`pricing-mobile-fee-${r.id}-beds13`} className="font-archivo font-bold text-white text-[16px]">{r.beds13}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-white/60">4 to 5 beds</span>
-                  <span className="font-archivo font-bold text-white text-[16px]">{r.beds45}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-white/60">6+ beds</span>
-                  <span className="font-archivo font-bold text-white text-[16px]">{r.beds6}</span>
+                  <span data-testid={`pricing-mobile-fee-${r.id}-beds45`} className="font-archivo font-bold text-white text-[16px]">{r.beds45}</span>
                 </div>
               </div>
             </div>

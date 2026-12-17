@@ -49,8 +49,11 @@ Sender: **survey@gazeal.co.uk**. Internal = TO vignesh.sasindran@gazeal.co.uk, C
 
 "Sale room" renamed "Seller survey agreement" user-facing. Sale room product = FUTURE PROJECT.
 
-## Pricing (July 2026, all inc. VAT)
-Matrix bands × beds: ≤£999,999: 776/1006/1374 · £1M–1.5M: 1006/1235/1604 · £1.5M–2M: 1235/1466/1834 · £2M–2.5M: 1718/2063/2408. Above £2.5M = bespoke quote. Listed Grade 2/2* add £200; Grade 1 = quote. Implemented in home table (`survey-pricing-table.jsx`) + both calculators (`pricing-calculator.jsx`, balgores duplicate).
+## Current pricing (17 December 2026, all inc. VAT; NEW ORDERS ONLY)
+Source: owner's `Gazeal Surveys- Seller Marketing (1).pdf`, page 2. For 1–3 / 4–5 bedrooms: below £1M = **£795 / £995**; £1M–£1,499,999 = **£995 / £1,195**; £1.5M–£1,999,999 = **£1,195 / £1,395**. **£2M and above, 6+ bedrooms, or Grade 1 = individual quotation**. Grade 2/2* adds £200 to fixed fees. Harrisons fees remain hidden from sellers.
+- Owner explicitly chose **only new orders**, including protection of existing unsigned agreements. New orders are stamped `seller-marketing-v2`; old unversioned orders use `legacy-v1`. No date-based repricing or database migration.
+- Legacy matrix (retained for existing orders): 776/1006/1374; 1006/1235/1604; 1235/1466/1834; 1718/2063/2408. Legacy £2.5M+ and Grade 1 quote; Grade 2/2* +£200. Signed snapshots remain unchanged and display read-only.
+- Shared frontend pricing-only helper `frontend/src/lib/survey-pricing.js`; brand UI components remain separate. Mirrored pure server rules `backend/pricing.py`, checked offline for parity. See `memory/PRICING_CHANGE.md` for exact scope and verification limits.
 
 ## Agreement Page (both funnels)
 - Full **Home Insight Survey Service Terms v3.2** (15 clauses), heading "Home Insight Survey Service Terms."
@@ -272,3 +275,12 @@ Y_EMAIL, NOTIFY_CC, RPSA_EMAIL=gazeal@rpsa.org.uk in backend/.env)
 - Frontend untouched. RPSA_STATUS_TOKEN added via Secrets (shared test+live).
 - Still missing (feature dormant until set): PM_BASE_URL, PM_CLIENT_ID, PM_CLIENT_SECRET, PM_SERVICE_USERNAME, PM_SERVICE_PASSWORD, PM_SURVEY_PRO_UID, PM_SURVEY_TAS_UID, RPSA_STATUS_URL, CRON_SECRET; plus a scheduler for /api/internal/rpsa-sync.
 - DO NOT run backend/tests/test_pm_survey.py without explicit user permission.
+
+## 2026-12-17 — New survey price list, existing-order protection
+- User request: update all price mentions/calculators/landing pages/seller agreements and emails from the uploaded seller marketing PDF. Choices: **Only for new orders**; **Allow offline pricing checks**. This is not permission for browser/API/database/integration tests or future test runs.
+- Updated all five calculators and pricing tables, including unused HH table, from versioned shared pricing-only rules. Tables now match PDF's three bands/two fixed-fee columns and separate £2M+ / 6+ quotation notes. Branded layout/components preserved; HH price table remains unmounted and pricing route still redirects.
+- New lead and agreement receive server-owned pricing version. Agreement API exposes it; all five seller pages select that version (missing = legacy), lock signed snapshots and disable signed calculator edits. Server checks submitted fee/quote against order schedule BEFORE acceptance writes or outbound actions; canonical snapshot flows to accounting, signed PDF/email attachments and downstream package. Existing email bodies have no hardcoded survey fees; no email templates/delivery paths were invoked. Historical signed sample PDF/export retained, not repriced.
+- Fixed edge cases found in offline checks: blank/invalid input cannot reuse £600k/default/previous fee; huge integers reject safely; malformed initial prefills no longer produce NaN slider controls; slider labels show accurate endpoints. Pending-only acceptance update prevents concurrent repeat acceptance from overwriting the accepted fee or proceeding to duplicate sends through this path (source/AST verified, NOT live concurrency tested).
+- Verification: **1,121 Python/pure/static + 3,805 JavaScript/parity/controlled-render checks passed (4,926 total)** after fixes; final `render_observations` empty. Scripts live in `offline_checks/pricing/` and must NOT be replaced by existing unsafe suites. Reports iteration_15/16 plus main-agent final follow-up. Inert Link/SurveyGuide are **MOCKED in the offline harness only**, not in the product.
+- NO app URLs, browser, screenshots, MongoDB, .env/credential access, orders, agreement actions, emails, Slack, RPSA or ProcessMaker used during validation. Full application/browser behaviour, actual API responses, persistence/concurrency, and PDF/email generation/delivery remain NOT tested. No production-working claim.
+- Current P0: no remaining pricing defects in authorised offline scope. Next action: owner's review of preview pricing and owner-controlled real workflow verification. Separate P1 backlog: PM/RPSA remaining setup and branch coordination; P2: Fine & Country discovery/Partner API (not implemented here). Optional improvement: show each order's price-list version in admin for easier fee reconciliation.

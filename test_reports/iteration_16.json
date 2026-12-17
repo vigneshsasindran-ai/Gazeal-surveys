@@ -1,0 +1,57 @@
+{
+  "summary": "Authorised OFFLINE follow-up only: 1121/1121 Python/pure-pricing/static and 3805/3805 JavaScript parity/parser/ReactDOMServer/source checks passed. Extended existing harnesses for nullable input safeguards and acceptance conditional-write/loser-exit AST checks. No product files changed. One low-priority synthetic invalid-initial-prop slider observation remains; no fee regression found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [{
+      "component": "All five calculators, synthetic invalid initialValue props only",
+      "issue": "Controlled SSR with initialValue='abc', '600k' or NaN renders range value='NaN' and emits a React warning; 36 observations across versions/HH modes. Fee/quote stay suppressed. Direct useState(initialValue) and Math.min propagation cause this. Typed invalid input parses to null and is a different, protected path. Actual application reachability and browser effects NOT tested.",
+      "selector": "[data-testid='pricing-value-slider']",
+      "priority": "LOW"
+    }],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/offline_checks/pricing/check_pricing.py",
+    "/app/offline_checks/pricing/check_frontend.cjs",
+    "/app/offline_checks/pricing/python_results.json",
+    "/app/offline_checks/pricing/frontend_results.json",
+    "/app/offline_checks/pricing/README.md"
+  ],
+  "action_items": [
+    "Optional low-priority hardening: normalise invalid initialValue props to null or finite-guard slider value/progress. No product fix applied by testing agent.",
+    "Keep actual concurrency, persistence, API, email/PDF and delivery verification owner-controlled. No live testing requested or performed."
+  ],
+  "critical_code_review_comments": [
+    "STATIC ONLY agreements.py:954-961: awaited acceptance update filters exactly token and status=pending; update_set sets accepted and canonical snapshot. Immediate modified_count loser branch reads status projection, returns already_accepted or raises 409; all inspected acceptance effects occur afterwards. An accepted document cannot match THIS snapshot write. No route code imported/executed, no database concurrency tested; other status-writing routes/exactly-once delivery are outside this assurance.",
+    "Pure oversized-integer ValueError regression now passes. Both complete rate schedules/version resolution, canonical snapshot validation, server stamps, accepted locked snapshot and HH fee suppression checks remain passing.",
+    "Added 50 pure parser cases, two parser sequences, 45 branded static data-flow assertions, 120 unset/invalid initial renders, ten requireTouch renders and 14 acceptance AST assertions. SSR never executes effects or browser handlers; parser sequences do not exercise React state changes.",
+    "All five calculators start null, store parsePropertyInput(raw) including null, use touched+finite+positive hasValue for emitted snapshot and summary, and gate blur. Bedroom/listed-only setters do not invent a property value. HH normal and covered cards both gated. Minimum/maximum slider endpoints checked statically, not visually.",
+    "MOCKED inert harness-only Link/SurveyGuide components retained. No product API is MOCKED. Source allowlist/import blocking retained; route/server code never executed. No environment files, credentials, network, browser, screenshots, MongoDB, existing suites, sends or external services accessed."
+  ],
+  "updated_files": [
+    "/app/offline_checks/pricing/check_pricing.py",
+    "/app/offline_checks/pricing/check_frontend.cjs",
+    "/app/offline_checks/pricing/parity_cases.json",
+    "/app/offline_checks/pricing/python_results.json",
+    "/app/offline_checks/pricing/frontend_results.json",
+    "/app/offline_checks/pricing/README.md",
+    "/app/test_reports/iteration_16.json"
+  ],
+  "success_rate": {
+    "backend": "100% (1121/1121 isolated pure/static assertions; NO API/DB tests)",
+    "frontend": "100% (3805/3805 isolated assertions; 36 non-failing synthetic-invalid-prop observations separately disclosed; NO browser/E2E tests)"
+  },
+  "test_credentials": "None required or accessed; authentication explicitly outside authorised scope.",
+  "seed_data_creation": "None. Only synthetic in-memory/local JSON fixtures; no database access or product data changes.",
+  "main_agent_follow_up": {
+    "date": "2026-12-17",
+    "fix": "Normalised invalid initialValue props to null in all five calculators before state initialisation.",
+    "verification": "Reran only the two approved isolated foreground scripts: Python 1121/1121, JavaScript 3805/3805; failures empty and render_observations empty. No network, app routes, browser, database or outbound functions used.",
+    "remaining_issues_in_authorised_scope": []
+  },
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Read memory/TESTING_RULES.md. Permission is ONLY the two isolated foreground offline_checks/pricing scripts, pure pricing/parser execution, source/AST and controlled SSR. Absolutely no URLs/network/browser/screenshots/MongoDB/.env/credentials/server or route imports/execution/existing pytest/yarn test/email/Slack/RPSA/ProcessMaker. All requested safeguards pass at these limited levels. Optional invalid-initial-prop range NaN hardening only. End-to-end, actual API statuses, persistence/concurrency, client events/effects, authentication, PDF/email generation/delivery and integrations NOT tested. First run had two harness AST comparison errors fixed without product changes; subsequent complete runs pass.",
+  "rca_of_the_issue": "Remaining low-priority observation: invalid initialValue props bypass parsePropertyInput because useState(initialValue) stores them directly. Number.isFinite hasValue suppresses fees correctly, but slider Math.min/Math.max and sliderPct still propagate NaN. Typed invalid input stores null and does not share that issue. Critical previous acceptance-write race is addressed statically by pending-only compare-and-set and an exhaustive early loser exit; runtime concurrency remains untested."
+}
